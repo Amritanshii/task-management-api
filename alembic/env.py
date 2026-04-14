@@ -16,7 +16,9 @@ from app.models import User, Task  # noqa: F401
 config = context.config
 
 # Override sqlalchemy.url from settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# Railway provides postgres:// but SQLAlchemy 2.x needs postgresql://
+_db_url = settings.DATABASE_URL.replace("postgres://", "postgresql://", 1)
+config.set_main_option("sqlalchemy.url", _db_url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

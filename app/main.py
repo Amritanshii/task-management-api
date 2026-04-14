@@ -1,4 +1,5 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
@@ -20,18 +21,33 @@ A production-grade API with:
     redoc_url="/redoc",
 )
 
-# CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # restrict in production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# ── CORS: custom middleware so headers are added to ALL responses (including 500s) ──
+@app.middleware("http")
+async def add_cors(request: Request, call_next):
+    # Handle pre-flight immediately
+    if request.method == "OPTIONS":
+        from starlette.responses import Response
+        response = Response(status_code=200)
+    else:
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            response = JSONResponse(
+                status_code=500,
+                content={"detail": "Internal server error"},
+            )
+
+    origin = request.headers.get("origin", "*")
+    response.headers["Access-Control-Allow-Origin"]  = origin
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
+    response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, Accept"
+    response.headers["Vary"] = "Origin"
+    return response
+
 
 # Routers
 API_PREFIX = "/api/v1"
-app.include_router(auth.router, prefix=API_PREFIX)
+app.include_router(auth.router,  prefix=API_PREFIX)
 app.include_router(users.router, prefix=API_PREFIX)
 app.include_router(tasks.router, prefix=API_PREFIX)
 
